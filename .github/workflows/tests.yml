@@ -1,6 +1,13 @@
 name: Test Discord release announcer
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/**"
+      - "scripts/**"
+      - "tests/**"
   pull_request:
   workflow_dispatch:
 
