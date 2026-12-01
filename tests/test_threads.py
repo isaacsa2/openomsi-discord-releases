@@ -49,6 +49,13 @@ class ThreadTests(unittest.TestCase):
         self.assertNotIn('@everyone', desc)
         self.assertNotIn('<@123456789012345678>', desc)
 
+    def test_footer_credits_isaac_and_keeps_release_center_branding(self):
+        payload = make_payload(release(), "openOMSI-org/openOMSI")
+        embed = payload["embeds"][0]
+        self.assertEqual(payload["username"], "openOMSI Release Center")
+        self.assertIn("\\nby isaacsa2", embed["footer"]["text"])
+        self.assertEqual(embed["footer"]["icon_url"], "https://github.com/isaacsa2.png")
+
     def test_webhook_only_payload_points_to_git_and_discord(self):
         payload = make_payload(release(), "openOMSI-org/openOMSI")
         value = payload["embeds"][0]["fields"][-1]["value"]
