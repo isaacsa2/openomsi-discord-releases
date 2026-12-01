@@ -1,56 +1,162 @@
-# openOMSI Discord Release Center
+# 🚀 openOMSI Discord Release Center
 
-A small, **webhook-only** release announcer for the official [openOMSI](https://github.com/openOMSI-org/openOMSI) releases. Python standard library + GitHub Actions; no Discord bot, paid service, server, database, or separate AI API needed.
+<div align="center">
+  <p><strong>Release announcements that look as good as the releases themselves.</strong></p>
+  <p>Automatically tracks official openOMSI releases and delivers clean, structured announcements to Discord through a channel webhook.</p>
+  <p>
+    <a href="https://github.com/isaacsa2/openomsi-discord-releases/actions/workflows/announce.yml"><img alt="Release announcer" src="https://github.com/isaacsa2/openomsi-discord-releases/actions/workflows/announce.yml/badge.svg"></a>
+    <a href="https://github.com/isaacsa2/openomsi-discord-releases/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/isaacsa2/openomsi-discord-releases/actions/workflows/tests.yml/badge.svg"></a>
+    <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white">
+    <img alt="Webhook only" src="https://img.shields.io/badge/Discord-webhook--only-5865F2?logo=discord&logoColor=white">
+    <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green.svg"></a>
+  </p>
+</div>
 
-## What it does
+---
 
-- Checks GitHub Releases on a best-effort ~5-minute schedule (stable releases **and** pre-releases; never drafts).
-- Publishes **one** polished Discord embed per new release, using official notes in English, with sections for features, improvements, fixes and known issues where supported by the source text.
-- Links **actual published release assets** by platform: Windows, macOS, Linux, Android and dedicated servers. A fallback link opens all downloads.
-- Shows published date, release track (stable/beta), comparisons to the preceding release, and bug report destinations: [GitHub Issues](https://github.com/openOMSI-org/openOMSI/issues/new/choose) or <#1554233571764346940>.
-- Stores release ID, Discord message ID, webhook ID and fingerprint in `state/announced.json`. When official notes or assets change, **edits the existing webhook message** instead of reposting it.
-- Performs webhook credential checks **even when no new release exists**, and generates GitHub Actions summaries.
-- On Actions failure, opens/updates one diagnostic issue in this repository; after a successful run, closes the issue.
-- Offers `preview_latest`, `test_webhook` and `healthcheck` manual modes, plus offline tests.
+## ✨ Overview
 
-> It does not publish game builds, translate source notes, automatically create GitHub bug issues, or post in a Discord channel different from the one associated with your webhook. Discord channel ID `1554233571764346940` is only a **link to the report channel**.
+The Release Center watches [openOMSI's official GitHub Releases](https://github.com/openOMSI-org/openOMSI/releases) and publishes one carefully formatted Discord embed for each newly published stable or beta release.
 
-## Configuration
+It is deliberately **webhook-first**: the configured deployment sends messages directly through a Discord channel webhook. It does not need a Discord bot, bot application, hosted server, database, paid service, or external AI API.
 
-In [`.github/workflows/announce.yml`](.github/workflows/announce.yml):
+### At a glance
 
-| Variable | Default | Purpose |
+| Capability | Behavior |
+|---|---|
+| Release tracking | Stable releases and pre-releases; drafts are ignored |
+| Delivery | One Discord webhook message per release |
+| Schedule | Four checks per day, approximately every six hours |
+| Downloads | Links only to assets actually attached to the official release |
+| Changelog | Preserves release notes and groups changes into readable sections |
+| Updates | Edits the original Discord message when published notes or assets change |
+| State | Tracks release IDs, message IDs and fingerprints in the repository |
+| Health | Validates the webhook even when there is nothing new to announce |
+| Diagnostics | Opens or updates one GitHub issue when the workflow fails |
+
+## 🖼️ What gets published
+
+Each announcement is designed to be easy to scan without losing the useful details:
+
+- **Release identity:** version, stable/beta track and publication date.
+- **Changelog:** highlights grouped into new features, improvements, bug fixes, security/project changes and known issues.
+- **Platform downloads:** official Windows, Linux, macOS, Android and dedicated-server assets, when present.
+- **Release comparison:** a link to the changes since the preceding published version.
+- **Bug reporting:** direct links to the openOMSI issue tracker and the configured Discord report channel.
+- **Attribution:** the embed footer is signed **by isaacsa2**.
+
+The embed color also communicates the release state: blue for stable, amber for beta/pre-release and red when the release notes identify a critical security or breaking-change notice.
+
+## ⏱️ Schedule
+
+GitHub Actions uses UTC. The current schedule is four times per day:
+
+| UTC | Bahia / Brasília time (UTC−3) |
+|---:|---:|
+| 03:00 | 00:00 |
+| 09:00 | 06:00 |
+| 15:00 | 12:00 |
+| 21:00 | 18:00 |
+
+GitHub scheduled workflows are best-effort, not real-time. A run may start a little later than its scheduled minute.
+
+## 🔌 How it works
+
+```mermaid
+flowchart TD
+    A["Official openOMSI GitHub Releases"] --> B["GitHub Actions · 4 checks/day"]
+    B --> C["Fetch and filter published releases"]
+    C --> D["Validate Discord channel webhook"]
+    D --> E["Build release embed and asset links"]
+    E --> F["Discord channel webhook"]
+    F --> G["Post new message or edit the existing one"]
+    G --> H["Save release and message state"]
+    H --> I["state/announced.json"]
+    B --> J["Offline test suite"]
+    J --> E
+```
+
+## ⚙️ Configuration
+
+The scheduled workflow is configured in [`.github/workflows/announce.yml`](.github/workflows/announce.yml).
+
+| Setting | Current value | Purpose |
 |---|---|---|
-| `DISCORD_THREAD_MODE` | `webhook` | **One webhook message**, no thread or bot. Optional legacy `text` and `forum` thread modes remain available. |
-| `DISCORD_REPORT_CHANNEL_ID` | `1554233571764346940` | Mention in the bug-report section, not the announcement destination. |
-| `ANNOUNCE_PRERELEASES` | `true` | Include beta releases. |
-| `EDIT_RELEASE_UPDATES` | `true` | Edit previously announced posts when official notes or assets change. |
-| `SOURCE_REPOSITORY` | `openOMSI-org/openOMSI` | GitHub release source. |
-| `WORKFLOW_MODE` | `check` | Automatic scheduled behavior. |
+| `DISCORD_THREAD_MODE` | `webhook` | Sends a single webhook embed; no thread or bot is created |
+| `DISCORD_REPORT_CHANNEL_ID` | `1554233571764346940` | Adds a link to the bug-report channel; it is not the delivery destination |
+| `SOURCE_REPOSITORY` | `openOMSI-org/openOMSI` | Repository whose releases are monitored |
+| `ANNOUNCE_PRERELEASES` | `true` | Includes beta/pre-release versions |
+| `EDIT_RELEASE_UPDATES` | `true` | Updates an existing post when official release notes or assets change |
+| `WORKFLOW_MODE` | `check` | Normal scheduled operation |
 
-## Reliability / safety
+### Required secret
 
-- The webhook GET health check runs during normal checks, not just when a version is released. A missing/invalid secret causes the workflow to fail; GitHub issue alerts require `issues: write` permission.
-- Discord's `wait=true` response supplies the message ID needed for edits. Edits use `PATCH` against the original webhook message; deleted messages fail rather than being recreated and spammed.
-- API errors and rate limits are handled with bounded retry and safe errors. The bot only logs nonsecret identifiers.
-- The release history is committed to the repo after each accepted action. If Discord accepts a **new** post but the network disconnects before its message ID is saved, or Git push fails after sending, **an exact-once guarantee is impossible** without an external transactional store: a duplicate may occur on retry. The code does not falsely claim stronger guarantees.
-- If the webhook secret is replaced with a **different webhook ID**, existing messages cannot be edited with it; this is detected and reported. If you intentionally move the announcement destination, reset/migrate state carefully.
-- If Discord returns **HTTP 404** while editing an old announcement (deleted post or no longer accessible through that webhook), the announcer keeps the original message ID, flags it as `edit_unavailable: http_404` in tracked state and continues syncing other releases. **It never reposts the missing announcement automatically.** The workflow summary warns on first detection. To resume edits, manually verify a valid message ID and channel for the same webhook, update that state record, and remove `edit_unavailable`. Other edit failures still fail the workflow.
-- The scheduler runs on GitHub's best-effort clock; it is **not realtime**. Public-repo schedules can be disabled after 60 days of inactivity, and an already disabled scheduler cannot alert itself. Check the Actions tab occasionally.
-- The workflow preserves the pre-existing optional text/forum thread implementation. Default mode remains webhook-only even if no bot token exists.
+Configure this repository secret:
 
-## Development
+1. Open **Settings → Secrets and variables → Actions**.
+2. Select **New repository secret**.
+3. Set the name to `DISCORD_WEBHOOK_URL`.
+4. Paste the channel webhook URL as its value.
+
+Keep the URL private. It grants access to post through that webhook. The secret is never written to the repository or printed in workflow logs.
+
+The workflow receives `GITHUB_TOKEN` from GitHub Actions. Its declared permissions allow it to update the release state and manage the automated diagnostic issue. **No Discord bot token is needed in webhook mode.**
+
+## 🧭 Manual workflow modes
+
+Open **Actions → Announce openOMSI releases on Discord → Run workflow**.
+
+| Mode | What it does |
+|---|---|
+| `check` | Validates the webhook, announces new releases and synchronizes existing posts |
+| `preview_latest` | Prints the latest announcement payload without sending it |
+| `test_webhook` | Sends a clearly marked test announcement |
+| `healthcheck` | Checks GitHub and webhook connectivity without posting |
+
+## 🛡️ Reliability and safety
+
+- **No accidental pings:** user, role, `@everyone` and `@here` mentions from release notes are neutralized; Discord allowed mentions are disabled.
+- **No invented downloads:** links are built only from real assets published on the release.
+- **No duplicate-on-edit behavior:** changed announcements are patched in place. A confirmed Discord 404 is recorded for manual recovery; the workflow does not repost the missing message.
+- **Webhook identity protection:** the stored webhook ID is checked before editing old messages, preventing a new webhook from being used to edit messages created by another one.
+- **Secret-safe errors:** webhook URLs, tokens, request headers and request bodies are not included in friendly error messages.
+- **Bounded retries:** transient Discord errors and rate limits are retried with limits.
+- **Failure visibility:** a single diagnostic issue is opened or updated after a failed run and closed after a successful recovery.
+
+The state file is committed after accepted actions. Discord and GitHub do not provide a shared transaction, so a network interruption between sending a message and saving its ID can still produce a duplicate on a later retry. The project does not claim an impossible exactly-once guarantee.
+
+> **Important:** GitHub may disable scheduled workflows in public repositories after 60 days without repository activity. Check the Actions tab periodically.
+
+## 🧪 Development
+
+Requirements: Python 3.12. The project uses the Python standard library.
+
+Run the offline test suite:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Project files:
+### Project layout
 
-- `scripts/announce_release.py` — releases API, fingerprints, publishing, edit sync, checkpoints and health status.
-- `scripts/discord_delivery.py` — Discord payloads, download links, markdown formatting, HTTP send/edit and credential checks.
-- `.github/workflows/announce.yml` — automated schedule and failure issue lifecycle.
-- `state/announced.json` — tracked history; no tokens stored.
-- `tests/` — offline regression tests, HTTP mocks and state-migration checks.
+| Path | Responsibility |
+|---|---|
+| `.github/workflows/announce.yml` | Four-times-daily schedule, manual modes and diagnostics |
+| `.github/workflows/tests.yml` | Pull-request test workflow |
+| `scripts/announce_release.py` | GitHub release polling, filtering, state and synchronization |
+| `scripts/discord_delivery.py` | Embed formatting, download links and webhook delivery |
+| `state/announced.json` | Release history and Discord message references |
+| `tests/` | Offline regression tests and mocked delivery scenarios |
 
-Licensed under MIT. This is a community automation, not an official openOMSI release publisher.
+## 📜 License and project status
+
+Licensed under the [MIT License](LICENSE).
+
+This is a community-maintained automation for openOMSI announcements. It is **not** an official openOMSI release publisher and does not build or distribute game binaries.
+
+---
+
+<div align="center">
+  <strong>Built and maintained by <a href="https://github.com/isaacsa2">isaacsa2</a></strong><br>
+  <sub>openOMSI Discord Release Center</sub>
+</div>
