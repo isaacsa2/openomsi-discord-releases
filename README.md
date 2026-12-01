@@ -1,6 +1,7 @@
 # 🚀 openOMSI Discord Release Center
 
 <div align="center">
+  <img src="assets/release-center-banner.svg" alt="openOMSI Discord Release Center — by isaacsa2" width="100%">
   <p><strong>Release announcements that look as good as the releases themselves.</strong></p>
   <p>Automatically tracks official openOMSI releases and delivers clean, structured announcements to Discord through a channel webhook.</p>
   <p>
