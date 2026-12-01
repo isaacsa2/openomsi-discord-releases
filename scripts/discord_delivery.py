@@ -261,8 +261,10 @@ def make_payload(release: dict, source_repo: str, test: bool = False, forum: boo
     if thread_mode == "webhook" and not forum:
         if not SNOWFLAKE_RE.fullmatch(report_channel_id):
             raise ValueError("DISCORD_REPORT_CHANNEL_ID must be a numeric Discord channel ID.")
-        bug_help = (f"Report issues via [GitHub Issues](https://github.com/{source_repo}/issues/new/choose) "
-                    f"or in <#{report_channel_id}>. Include platform, reproduction steps and logs.")
+        bug_help = (f"**Something not working as expected?**\n"
+                    f"Open a [GitHub issue](https://github.com/{source_repo}/issues/new/choose) "
+                    f"or report it in <#{report_channel_id}>. Include your platform, steps to reproduce "
+                    f"and relevant logs.")
     else:
         bug_help = "Open the **Bug Reports** thread attached to this release."
     fields = [
@@ -276,22 +278,24 @@ def make_payload(release: dict, source_repo: str, test: bool = False, forum: boo
         tail.append({"name": "🔍 COMPARE", "value": f"[**Changes since {previous_tag}**]({compare_url})", "inline": False})
     tail.append({"name": "🐛 FOUND A BUG?", "value": bug_help, "inline": False})
     embed = {
-        "author": {"name": "openOMSI • Release Center", "url": f"https://github.com/{source_repo}",
+        "author": {"name": "openOMSI • RELEASE CENTER", "url": f"https://github.com/{source_repo}",
                    "icon_url": "https://github.com/openOMSI-org.png"},
         "title": title[:256], "url": release_url,
-        "description": "### ✨ WHAT'S NEW\n" + format_changelog(str(release.get("body") or ""), release_url),
+        "description": ("**A new openOMSI version is ready.** Review the highlights and choose "
+                        "the package for your platform below.\n\n### ✨ WHAT'S NEW\n" +
+                        format_changelog(str(release.get("body") or ""), release_url)),
         "color": 0xDC2626 if critical else (0xF59E0B if preview else 0x2986F6),
         "fields": [],
         "thumbnail": {"url": "https://github.com/openOMSI-org.png"},
-        "footer": {"text": f"Official release • {source_repo}"[:2048],
-                   "icon_url": "https://github.com/openOMSI-org.png"},
+        "footer": {"text": f"Official source • {source_repo}\nby isaacsa2"[:2048],
+                   "icon_url": "https://github.com/isaacsa2.png"},
         "timestamp": str(release["published_at"]),
     }
     # Download links get whatever is left of Discord's 6000-char embed limit (with margin).
     used = (len(embed["title"]) + len(embed["description"]) + len(embed["author"]["name"]) +
             len(embed["footer"]["text"]) + sum(len(f["name"]) + len(f["value"]) for f in fields + tail))
     embed["fields"] = fields + download_links(release, budget=max(0, 5800 - used)) + tail
-    payload = {"username": "openOMSI Releases", "allowed_mentions": {"parse": []}, "embeds": [embed]}
+    payload = {"username": "openOMSI Release Center", "allowed_mentions": {"parse": []}, "embeds": [embed]}
     if forum:
         payload["thread_name"] = report_thread_name(tag, test=test)
     return payload
