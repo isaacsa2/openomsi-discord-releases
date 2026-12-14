@@ -27,7 +27,7 @@ class ThreadTests(unittest.TestCase):
         r = release()
         p = make_payload(r, 'openOMSI-org/openOMSI')
         self.assertEqual(p['allowed_mentions'], {'parse': []})
-        self.assertIn('WHAT\'S NEW', p['embeds'][0]['description'])
+        self.assertIn("## ✨ What’s new\n", p['embeds'][0]['description'])
         self.assertIn('Improved rendering', p['embeds'][0]['description'])
         self.assertNotIn('- Windows', p['embeds'][0]['description'])
         self.assertLessEqual(len(p['embeds'][0]['description']), 4096)
@@ -53,7 +53,8 @@ class ThreadTests(unittest.TestCase):
         payload = make_payload(release(), "openOMSI-org/openOMSI")
         embed = payload["embeds"][0]
         self.assertEqual(payload["username"], "openOMSI Release Center")
-        self.assertIn("\nby isaacsa2", embed["footer"]["text"])
+        self.assertEqual(embed["footer"]["text"], "Official GitHub releases • by isaacsa2")
+        self.assertEqual(embed["author"]["name"], "openOMSI / RELEASE CENTER")
         self.assertEqual(embed["footer"]["icon_url"], "https://github.com/isaacsa2.png")
 
     def test_webhook_only_payload_points_to_git_and_discord(self):

@@ -51,6 +51,32 @@ class UpgradeTests(unittest.TestCase):
         self.assertIn("<#1554233571764346940>", values["🐛 FOUND A BUG?"])
         self.assertEqual(p["allowed_mentions"], {"parse": []})
 
+    def test_mobile_friendly_layout_and_download_section(self):
+        r = release()
+        r["assets"].append({"id": 3, "name": "openOMSI-0.3.200-windows-x64.zip",
+                             "size": 100, "browser_download_url":
+                             "https://github.com/openOMSI-org/openOMSI/releases/download/v0.3.200/win.zip"})
+        stable = delivery.make_payload(r, "openOMSI-org/openOMSI", previous_tag="v0.3.199")["embeds"][0]
+        self.assertTrue(stable["description"].startswith("**Stable channel**"))
+        names = [field["name"] for field in stable["fields"]]
+        self.assertLess(names.index("📥 ALL DOWNLOADS"), names.index("🪟 Windows"))
+        self.assertLess(names.index("📱 Android"), names.index("🐛 FOUND A BUG?"))
+        windows = next(field["value"] for field in stable["fields"] if field["name"] == "🪟 Windows")
+        self.assertEqual(len(windows.splitlines()), 2)
+        self.assertIn("by isaacsa2", stable["footer"]["text"])
+        r["prerelease"] = True
+        beta = delivery.make_payload(r, "openOMSI-org/openOMSI")["embeds"][0]
+        self.assertTrue(beta["description"].startswith("**Preview channel**"))
+        self.assertNotIn("Stable channel", beta["description"])
+        r["assets"] = []
+        fields = delivery.make_payload(r, "openOMSI-org/openOMSI")["embeds"][0]["fields"]
+        downloads = next(field["value"] for field in fields if field["name"] == "📥 ALL DOWNLOADS")
+        self.assertNotIn("Choose your platform", downloads)
+
+    def test_announcement_schedule_is_every_fifteen_minutes(self):
+        workflow = (ROOT.parent / ".github" / "workflows" / "announce.yml").read_text()
+        self.assertIn('cron: "7,22,37,52 * * * *"', workflow)
+
     def test_changelog_categories_preserve_author_words(self):
         r = release(body="### New Features\n- Added gamepad mapping\n### Fixes\n- Fixed stuttering\n### Known Issues\n- Multiplayer still unstable\n### Downloads\n- Windows")
         text = delivery.make_payload(r, "openOMSI-org/openOMSI")["embeds"][0]["description"]
@@ -124,6 +150,72 @@ class UpgradeTests(unittest.TestCase):
         r["assets"].append({"id": 3, "name": "openOMSI-linux-x64.zip", "size": 100,
                              "browser_download_url": "https://github.com/openOMSI-org/openOMSI/releases/download/v0.3.200/linux.zip"})
         self.assertNotEqual(fp, a.release_fingerprint(r, "v0.3.199"))
+
+    def test_virustotal_marked_block_and_unmarked_section_are_omitted(self):
+        body = ("Android loading hotfix.\n\n"
+                "<!-- virustotal:start -->\n<!-- virustotal-data:{\"hash\":1} -->\n"
+                "### VirusTotal\nCritical issue from a scan report.\n"
+                "| APK | https://www.virustotal.com/gui/file/hash |\n"
+                "<!-- virustotal:end -->\n\n"
+                "### VirusTotal scan results\n- Scan report only\n"
+                "### Security\n- Signed update manifests\n")
+        cleaned = delivery.strip_virustotal(body)
+        self.assertIn("Android loading hotfix.", cleaned)
+        self.assertIn("Signed update manifests", cleaned)
+        self.assertNotIn("VirusTotal", cleaned)
+        self.assertNotIn("virustotal", cleaned)
+        embed = delivery.make_payload(release(body=body), "openOMSI-org/openOMSI")["embeds"][0]
+        self.assertNotIn("Scan report", embed["description"])
+        self.assertNotIn("virustotal", embed["description"].lower())
+        self.assertIn("Signed update manifests", embed["description"])
+        self.assertEqual(embed["color"], 0x2986F6)
+
+    def test_virustotal_plain_prose_hotfix_keeps_release_notes(self):
+        body = ("Android loading hotfix.\n\n<!-- virustotal:start -->\n"
+                "### VirusTotal\n| APK | Clean |\n<!-- virustotal:end -->")
+        desc = delivery.format_changelog(body, "https://github.com/openOMSI-org/openOMSI/releases/tag/v1")
+        self.assertIn("Android loading hotfix.", desc)
+        self.assertNotIn("VirusTotal", desc)
+        self.assertNotIn("| APK |", desc)
+
+    def test_scan_only_changes_do_not_trigger_message_edits(self):
+        r = release()
+        fp = a.release_fingerprint(r)
+        r["body"] += "\n\n<!-- virustotal:start -->\n### VirusTotal\nScan 1\n<!-- virustotal:end -->"
+        self.assertEqual(fp, a.release_fingerprint(r))
+        r["body"] = r["body"].replace("Scan 1", "Scan 2")
+        self.assertEqual(fp, a.release_fingerprint(r))
+
+    def test_promotion_edits_original_message_and_never_reposts(self):
+        r = release(prerelease=True)
+        beta = delivery.make_payload(r, "openOMSI-org/openOMSI")["embeds"][0]
+        self.assertIn("BETA / PRE-RELEASE", beta["title"])
+        self.assertEqual(beta["color"], 0xF59E0B)
+        state = {"baseline_published_at": "2026-10-27T00:00:00Z",
+                 "announced_release_ids": [200],
+                 "messages": {"200": {"message_id": MESSAGE_ID,
+                                      "webhook_id": "123456789012345678",
+                                      "fingerprint": a.release_fingerprint(r)}}}
+        r["prerelease"] = False
+        self.assertEqual(a.eligible_releases([r], state, True), [])
+        with patch.object(a, "edit_discord", return_value={"id": MESSAGE_ID}) as edit, \
+             patch.object(a, "send_discord") as post, \
+             patch.object(a, "write_and_push_state") as save:
+            self.assertEqual(a.sync_updated_releases([r], state, "openOMSI-org/openOMSI",
+                                                     WEBHOOK, delivery.DEFAULT_REPORT_CHANNEL_ID),
+                             ["v0.3.200"])
+            payload, webhook, message_id = edit.call_args.args
+            stable = payload["embeds"][0]
+            self.assertEqual(message_id, MESSAGE_ID)
+            self.assertIn("STABLE RELEASE", stable["title"])
+            self.assertEqual(stable["color"], 0x2986F6)
+            self.assertEqual(next(f["value"] for f in stable["fields"]
+                                  if f["name"] == "🏷️ RELEASE TRACK"), "Stable")
+            self.assertEqual(a.sync_updated_releases([r], state, "openOMSI-org/openOMSI",
+                                                     WEBHOOK, delivery.DEFAULT_REPORT_CHANNEL_ID), [])
+            edit.assert_called_once()
+            post.assert_not_called()
+            save.assert_called_once()
 
     def test_previous_tag_uses_published_order(self):
         earlier, newer = release(id=199), release(id=200)
