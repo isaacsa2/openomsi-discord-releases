@@ -51,6 +51,32 @@ class UpgradeTests(unittest.TestCase):
         self.assertIn("<#1554233571764346940>", values["🐛 FOUND A BUG?"])
         self.assertEqual(p["allowed_mentions"], {"parse": []})
 
+    def test_mobile_friendly_layout_and_download_section(self):
+        r = release()
+        r["assets"].append({"id": 3, "name": "openOMSI-0.3.200-windows-x64.zip",
+                             "size": 100, "browser_download_url":
+                             "https://github.com/openOMSI-org/openOMSI/releases/download/v0.3.200/win.zip"})
+        stable = delivery.make_payload(r, "openOMSI-org/openOMSI", previous_tag="v0.3.199")["embeds"][0]
+        self.assertTrue(stable["description"].startswith("**Stable channel**"))
+        names = [field["name"] for field in stable["fields"]]
+        self.assertLess(names.index("📥 ALL DOWNLOADS"), names.index("🪟 Windows"))
+        self.assertLess(names.index("📱 Android"), names.index("🐛 FOUND A BUG?"))
+        windows = next(field["value"] for field in stable["fields"] if field["name"] == "🪟 Windows")
+        self.assertEqual(len(windows.splitlines()), 2)
+        self.assertIn("by isaacsa2", stable["footer"]["text"])
+        r["prerelease"] = True
+        beta = delivery.make_payload(r, "openOMSI-org/openOMSI")["embeds"][0]
+        self.assertTrue(beta["description"].startswith("**Preview channel**"))
+        self.assertNotIn("Stable channel", beta["description"])
+        r["assets"] = []
+        fields = delivery.make_payload(r, "openOMSI-org/openOMSI")["embeds"][0]["fields"]
+        downloads = next(field["value"] for field in fields if field["name"] == "📥 ALL DOWNLOADS")
+        self.assertNotIn("Choose your platform", downloads)
+
+    def test_announcement_schedule_is_every_fifteen_minutes(self):
+        workflow = (ROOT.parent / ".github" / "workflows" / "announce.yml").read_text()
+        self.assertIn('cron: "7,22,37,52 * * * *"', workflow)
+
     def test_changelog_categories_preserve_author_words(self):
         r = release(body="### New Features\n- Added gamepad mapping\n### Fixes\n- Fixed stuttering\n### Known Issues\n- Multiplayer still unstable\n### Downloads\n- Windows")
         text = delivery.make_payload(r, "openOMSI-org/openOMSI")["embeds"][0]["description"]

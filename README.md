@@ -27,7 +27,7 @@ It is deliberately **webhook-first**: the configured deployment sends messages d
 |---|---|
 | Release tracking | Stable releases and pre-releases; drafts are ignored |
 | Delivery | One Discord webhook message per release |
-| Schedule | Four checks per day, approximately every six hours |
+| Schedule | Every 15 minutes (96 scheduled checks per day) |
 | Downloads | Links only to assets actually attached to the official release |
 | Changelog | Preserves release notes and groups changes into readable sections |
 | Updates | Edits the original Discord message when the release track, visible notes or assets change |
@@ -39,9 +39,9 @@ It is deliberately **webhook-first**: the configured deployment sends messages d
 
 Each announcement is designed to be easy to scan without losing the useful details:
 
-- **Release identity:** version, stable/beta track and publication date.
+- **Release identity:** version, stable/beta track and publication date, with a channel-specific introduction.
 - **Changelog:** highlights grouped into new features, improvements, bug fixes, security/project changes and known issues. Automated VirusTotal reports remain on GitHub and are omitted from Discord.
-- **Platform downloads:** official Windows, Linux, macOS, Android and dedicated-server assets, when present.
+- **Platform downloads:** official Windows, Linux, macOS, Android and dedicated-server assets, when present. A dedicated download section and one link per line make packages easier to scan on desktop and mobile.
 - **Release comparison:** a link to the changes since the preceding published version.
 - **Bug reporting:** direct links to the openOMSI issue tracker and the configured Discord report channel.
 - **Attribution:** the embed footer is signed **by isaacsa2**.
@@ -50,14 +50,7 @@ The embed color also communicates the release state: blue for stable, amber for 
 
 ## ⏱️ Schedule
 
-GitHub Actions uses UTC. The current schedule is four times per day:
-
-| UTC | Bahia / Brasília time (UTC−3) |
-|---:|---:|
-| 03:00 | 00:00 |
-| 09:00 | 06:00 |
-| 15:00 | 12:00 |
-| 21:00 | 18:00 |
+GitHub Actions checks every 15 minutes, at minutes **07, 22, 37 and 52** of each hour (UTC and Bahia/Brasília local time). The schedule is offset from the top of the hour to reduce queue contention.
 
 GitHub scheduled workflows are best-effort, not real-time. A run may start a little later than its scheduled minute.
 
@@ -65,7 +58,7 @@ GitHub scheduled workflows are best-effort, not real-time. A run may start a lit
 
 ```mermaid
 flowchart TD
-    A["Official openOMSI GitHub Releases"] --> B["GitHub Actions · 4 checks/day"]
+    A["Official openOMSI GitHub Releases"] --> B["GitHub Actions · 15 min"]
     B --> C["Fetch and filter published releases"]
     C --> D["Validate Discord channel webhook"]
     D --> E["Build release embed and asset links"]
@@ -142,7 +135,7 @@ python -m unittest discover -s tests -v
 
 | Path | Responsibility |
 |---|---|
-| `.github/workflows/announce.yml` | Four-times-daily schedule, manual modes and diagnostics |
+| `.github/workflows/announce.yml` | 15-minute schedule, manual modes and diagnostics |
 | `.github/workflows/tests.yml` | Pull-request test workflow |
 | `scripts/announce_release.py` | GitHub release polling, filtering, state and synchronization |
 | `scripts/discord_delivery.py` | Embed formatting, download links and webhook delivery |

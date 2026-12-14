@@ -30,7 +30,7 @@ MAX_PAGES = 5
 MAX_RELEASES_PER_RUN = 5
 MAX_EDIT_CHECKS = 30
 # Bump when the Discord rendering changes, so existing posts refresh once.
-ANNOUNCEMENT_FORMAT_VERSION = 2
+ANNOUNCEMENT_FORMAT_VERSION = 3
 
 
 def parse_date(value: str) -> datetime:
