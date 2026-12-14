@@ -66,9 +66,34 @@ def release_intro(source: str) -> str:
     return "> " + text + "\n\n"
 
 
+def strip_virustotal(body: str) -> str:
+    """Hide automated scan reports from Discord, leaving official notes untouched."""
+    source = (body or "").replace("\r\n", "\n")
+    # The upstream workflow owns this entire marked block, including JSON metadata.
+    source = re.sub(r"(?is)<!--\s*virustotal:start\s*-->.*?<!--\s*virustotal:end\s*-->",
+                    "", source)
+    # Also accept older/unmarked Markdown sections. Preserve following sections
+    # at the same or a higher heading level, including legitimate security notes.
+    kept = []
+    scan_level = 0
+    for line in source.splitlines():
+        match = re.match(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)\s*$", line)
+        if match:
+            level = len(match[1])
+            if scan_level and level <= scan_level:
+                scan_level = 0
+            if re.fullmatch(r"(?i)(?:[^\w\s]+\s*)?virus\s*total(?:\s+(?:scan|results?|report|checks?))*\s*#*",
+                            match[2]):
+                scan_level = level
+                continue
+        if not scan_level:
+            kept.append(line)
+    return "\n".join(kept).strip()
+
+
 def format_changelog(body: str, release_url: str) -> str:
     """Preserve the author's words, organize them, and fit in Discord's limits."""
-    source = (body or "").replace("\r\n", "\n").strip()
+    source = strip_virustotal(body)
     source = re.split(r"(?im)^\s{0,3}#{1,6}\s+Downloads?\b", source, maxsplit=1)[0].strip()
     link = f"\n\n[Full release notes]({release_url})"
     if not source:
@@ -254,7 +279,7 @@ def make_payload(release: dict, source_repo: str, test: bool = False, forum: boo
     preview = bool(release.get("prerelease"))
     category = "BETA / PRE-RELEASE" if preview else "STABLE RELEASE"
     icon = "🧪" if preview else "🚀"
-    critical = bool(re.search(r"(?i)\b(critical security|critical issue|security advisory|breaking change)\b", str(release.get("body") or "")))
+    critical = bool(re.search(r"(?i)\b(critical security|critical issue|security advisory|breaking change)\b", strip_virustotal(str(release.get("body") or ""))))
     title = f"{icon} openOMSI {tag}  •  {category}"
     if test:
         title = "🧪 TEST • " + title

@@ -30,7 +30,7 @@ It is deliberately **webhook-first**: the configured deployment sends messages d
 | Schedule | Four checks per day, approximately every six hours |
 | Downloads | Links only to assets actually attached to the official release |
 | Changelog | Preserves release notes and groups changes into readable sections |
-| Updates | Edits the original Discord message when published notes or assets change |
+| Updates | Edits the original Discord message when the release track, visible notes or assets change |
 | State | Tracks release IDs, message IDs and fingerprints in the repository |
 | Health | Validates the webhook even when there is nothing new to announce |
 | Diagnostics | Opens or updates one GitHub issue when the workflow fails |
@@ -40,7 +40,7 @@ It is deliberately **webhook-first**: the configured deployment sends messages d
 Each announcement is designed to be easy to scan without losing the useful details:
 
 - **Release identity:** version, stable/beta track and publication date.
-- **Changelog:** highlights grouped into new features, improvements, bug fixes, security/project changes and known issues.
+- **Changelog:** highlights grouped into new features, improvements, bug fixes, security/project changes and known issues. Automated VirusTotal reports remain on GitHub and are omitted from Discord.
 - **Platform downloads:** official Windows, Linux, macOS, Android and dedicated-server assets, when present.
 - **Release comparison:** a link to the changes since the preceding published version.
 - **Bug reporting:** direct links to the openOMSI issue tracker and the configured Discord report channel.
@@ -118,7 +118,7 @@ Open **Actions → Announce openOMSI releases on Discord → Run workflow**.
 
 - **No accidental pings:** user, role, `@everyone` and `@here` mentions from release notes are neutralized; Discord allowed mentions are disabled.
 - **No invented downloads:** links are built only from real assets published on the release.
-- **No duplicate-on-edit behavior:** changed announcements are patched in place. A confirmed Discord 404 is recorded for manual recovery; the workflow does not repost the missing message.
+- **No duplicate-on-edit behavior:** changed announcements, including beta-to-stable promotions of the same GitHub release, are patched in place. The title, track and color follow current release metadata; scan-only updates do not trigger edits. Existing tracked messages are refreshed once after an announcement format version change. A confirmed Discord 404 is recorded for manual recovery; the workflow does not repost the missing message.
 - **Webhook identity protection:** the stored webhook ID is checked before editing old messages, preventing a new webhook from being used to edit messages created by another one.
 - **Secret-safe errors:** webhook URLs, tokens, request headers and request bodies are not included in friendly error messages.
 - **Bounded retries:** transient Discord errors and rate limits are retried with limits.
