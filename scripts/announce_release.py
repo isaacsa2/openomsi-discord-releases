@@ -20,7 +20,7 @@ from discord_delivery import (
     DEFAULT_REPORT_CHANNEL_ID, SNOWFLAKE_RE, THREAD_MODES,
     check_discord_webhook, edit_discord, format_changelog, make_payload,
     report_template, report_thread_name, send_discord, start_report_thread,
-    webhook_url_with_wait,
+    webhook_url_with_wait, strip_virustotal,
 )
 
 STATE_PATH = Path(__file__).resolve().parent.parent / "state" / "announced.json"
@@ -29,6 +29,8 @@ USER_AGENT = "openOMSI-Discord-Release-Announcer/3.0"
 MAX_PAGES = 5
 MAX_RELEASES_PER_RUN = 5
 MAX_EDIT_CHECKS = 30
+# Bump when the Discord rendering changes, so existing posts refresh once.
+ANNOUNCEMENT_FORMAT_VERSION = 3
 
 
 def parse_date(value: str) -> datetime:
@@ -96,13 +98,14 @@ def previous_tag(release: dict, releases: list[dict]) -> str:
 
 
 def release_fingerprint(release: dict, previous: str = "") -> str:
-    """Stable fields only: edits and new official assets trigger message updates."""
+    """Track relevant release changes, including beta-to-stable promotions."""
     assets = sorted((int(a.get("id") or 0), str(a.get("name") or ""),
                      str(a.get("browser_download_url") or ""), int(a.get("size") or 0))
                     for a in release.get("assets") or [])
     data = {
         "tag": str(release["tag_name"]), "name": str(release.get("name") or ""),
-        "body": str(release.get("body") or ""),
+        "format_version": ANNOUNCEMENT_FORMAT_VERSION,
+        "body": strip_virustotal(str(release.get("body") or "")),
         "prerelease": bool(release.get("prerelease")), "published_at": release["published_at"],
         "assets": assets, "previous_tag": previous,
     }
@@ -209,7 +212,7 @@ def deliver_release(release: dict, source: str, webhook: str, thread_mode: str,
 
 def sync_updated_releases(releases: list[dict], state: dict, source: str,
                           webhook: str, report_channel_id: str) -> list[str]:
-    """Patch previously sent webhook messages in place if official notes/assets changed."""
+    """Patch existing messages when release track, visible notes, assets or format change."""
     known = state.get("messages", {})
     published = [r for r in releases if not r.get("draft") and r.get("published_at") and
                  str(r.get("id")) in known]

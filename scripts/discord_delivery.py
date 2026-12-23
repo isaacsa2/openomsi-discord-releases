@@ -66,11 +66,36 @@ def release_intro(source: str) -> str:
     return "> " + text + "\n\n"
 
 
+def strip_virustotal(body: str) -> str:
+    """Hide automated scan reports from Discord, leaving official notes untouched."""
+    source = (body or "").replace("\r\n", "\n")
+    # The upstream workflow owns this entire marked block, including JSON metadata.
+    source = re.sub(r"(?is)<!--\s*virustotal:start\s*-->.*?<!--\s*virustotal:end\s*-->",
+                    "", source)
+    # Also accept older/unmarked Markdown sections. Preserve following sections
+    # at the same or a higher heading level, including legitimate security notes.
+    kept = []
+    scan_level = 0
+    for line in source.splitlines():
+        match = re.match(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)\s*$", line)
+        if match:
+            level = len(match[1])
+            if scan_level and level <= scan_level:
+                scan_level = 0
+            if re.fullmatch(r"(?i)(?:[^\w\s]+\s*)?virus\s*total(?:\s+(?:scan|results?|report|checks?))*\s*#*",
+                            match[2]):
+                scan_level = level
+                continue
+        if not scan_level:
+            kept.append(line)
+    return "\n".join(kept).strip()
+
+
 def format_changelog(body: str, release_url: str) -> str:
     """Preserve the author's words, organize them, and fit in Discord's limits."""
-    source = (body or "").replace("\r\n", "\n").strip()
+    source = strip_virustotal(body)
     source = re.split(r"(?im)^\s{0,3}#{1,6}\s+Downloads?\b", source, maxsplit=1)[0].strip()
-    link = f"\n\n[Full release notes]({release_url})"
+    link = f"\n\n[**Full release notes →**]({release_url})"
     if not source:
         return "No release notes published yet." + link
     # PR links cost ~60 chars each; keep the number so more bullets fit.
@@ -103,7 +128,7 @@ def format_changelog(body: str, release_url: str) -> str:
     save_bullet()
 
     if not bullets:
-        clean = clean_mentions(re.sub(r"[\x00-\x1f]", " ", source))
+        clean = clean_mentions(re.sub(r"[\x00-\x09\x0b-\x1f]", " ", source))
         reserve = CHANGELOG_LIMIT - len(link) - 8
         return (clean[:reserve].rsplit(" ", 1)[0] + "…" if len(clean) > reserve else clean) + link
 
@@ -204,12 +229,12 @@ def download_links(release: dict, budget: int = 2200) -> list[dict]:
             if len(chosen[platform]) >= len(queue):
                 continue
             entry = queue[len(chosen[platform])]
-            cost = len(entry) + (len(platform) if not chosen[platform] else len(" • "))
-            if used + cost > budget or len(" • ".join(chosen[platform] + [entry])) > 1024:
+            cost = len(entry) + (len(platform) if not chosen[platform] else len("\n"))
+            if used + cost > budget or len("\n".join(chosen[platform] + [entry])) > 1024:
                 continue
             chosen[platform].append(entry)
             used += cost
-    return [{"name": p, "value": " • ".join(chosen[p]), "inline": True} for p in platforms if chosen[p]]
+    return [{"name": p, "value": "\n".join(chosen[p]), "inline": True} for p in platforms if chosen[p]]
 
 
 def report_thread_name(tag: str, test: bool = False) -> str:
@@ -254,17 +279,15 @@ def make_payload(release: dict, source_repo: str, test: bool = False, forum: boo
     preview = bool(release.get("prerelease"))
     category = "BETA / PRE-RELEASE" if preview else "STABLE RELEASE"
     icon = "🧪" if preview else "🚀"
-    critical = bool(re.search(r"(?i)\b(critical security|critical issue|security advisory|breaking change)\b", str(release.get("body") or "")))
-    title = f"{icon} openOMSI {tag}  •  {category}"
+    critical = bool(re.search(r"(?i)\b(critical security|critical issue|security advisory|breaking change)\b", strip_virustotal(str(release.get("body") or ""))))
+    title = f"{icon} openOMSI {tag} • {category}"
     if test:
         title = "🧪 TEST • " + title
     if thread_mode == "webhook" and not forum:
         if not SNOWFLAKE_RE.fullmatch(report_channel_id):
             raise ValueError("DISCORD_REPORT_CHANNEL_ID must be a numeric Discord channel ID.")
-        bug_help = (f"**Something not working as expected?**\n"
-                    f"Open a [GitHub issue](https://github.com/{source_repo}/issues/new/choose) "
-                    f"or report it in <#{report_channel_id}>. Include your platform, steps to reproduce "
-                    f"and relevant logs.")
+        bug_help = (f"<#{report_channel_id}> · [GitHub issues](https://github.com/{source_repo}/issues/new/choose)\n"
+                    "Include your platform, reproduction steps and relevant logs.")
     else:
         bug_help = "Open the **Bug Reports** thread attached to this release."
     fields = [
@@ -272,29 +295,38 @@ def make_payload(release: dict, source_repo: str, test: bool = False, forum: boo
         {"name": "🏷️ RELEASE TRACK", "value": "Preview / Beta" if preview else "Stable", "inline": True},
         {"name": "📅 RELEASED", "value": discord_date(str(release["published_at"])), "inline": True},
     ]
-    tail = [{"name": "📥 ALL DOWNLOADS", "value": f"[**View release assets →**]({release_url})", "inline": False}]
+    downloads_header = {"name": "📥 ALL DOWNLOADS",
+                        "value": f"Choose your platform below or [**view all release assets →**]({release_url}).",
+                        "inline": False}
+    tail = []
     if previous_tag and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", previous_tag) and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", str(release["tag_name"])):
         compare_url = f"https://github.com/{source_repo}/compare/{quote(previous_tag)}...{quote(str(release['tag_name']))}"
         tail.append({"name": "🔍 COMPARE", "value": f"[**Changes since {previous_tag}**]({compare_url})", "inline": False})
     tail.append({"name": "🐛 FOUND A BUG?", "value": bug_help, "inline": False})
+    release_note = ("**Preview channel** · Help us test this version and report issues."
+                    if preview else "**Stable channel** · Official release, ready to download.")
+    if critical:
+        release_note += "\n⚠️ **Important:** Read the release notes before updating."
     embed = {
-        "author": {"name": "openOMSI • RELEASE CENTER", "url": f"https://github.com/{source_repo}",
+        "author": {"name": "openOMSI / RELEASE CENTER", "url": f"https://github.com/{source_repo}",
                    "icon_url": "https://github.com/openOMSI-org.png"},
         "title": title[:256], "url": release_url,
-        "description": ("**A new openOMSI version is ready.** Review the highlights and choose "
-                        "the package for your platform below.\n\n### ✨ WHAT'S NEW\n" +
+        "description": (release_note + "\n\n## ✨ What’s new\n" +
                         format_changelog(str(release.get("body") or ""), release_url)),
         "color": 0xDC2626 if critical else (0xF59E0B if preview else 0x2986F6),
         "fields": [],
         "thumbnail": {"url": "https://github.com/openOMSI-org.png"},
-        "footer": {"text": f"Official source • {source_repo}\nby isaacsa2"[:2048],
+        "footer": {"text": "Official GitHub releases • by isaacsa2"[:2048],
                    "icon_url": "https://github.com/isaacsa2.png"},
         "timestamp": str(release["published_at"]),
     }
     # Download links get whatever is left of Discord's 6000-char embed limit (with margin).
     used = (len(embed["title"]) + len(embed["description"]) + len(embed["author"]["name"]) +
-            len(embed["footer"]["text"]) + sum(len(f["name"]) + len(f["value"]) for f in fields + tail))
-    embed["fields"] = fields + download_links(release, budget=max(0, 5800 - used)) + tail
+            len(embed["footer"]["text"]) + sum(len(f["name"]) + len(f["value"]) for f in fields + [downloads_header] + tail))
+    platform_fields = download_links(release, budget=max(0, 5800 - used))
+    if not platform_fields:
+        downloads_header["value"] = f"[**View all release assets →**]({release_url})"
+    embed["fields"] = fields + [downloads_header] + platform_fields + tail
     payload = {"username": "openOMSI Release Center", "allowed_mentions": {"parse": []}, "embeds": [embed]}
     if forum:
         payload["thread_name"] = report_thread_name(tag, test=test)
