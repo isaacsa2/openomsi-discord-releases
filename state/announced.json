@@ -22,7 +22,8 @@
     483679280,
     489683791,
     491951983,
-    495376538
+    495376538,
+    497467077
   ],
   "pending_threads": {},
   "messages": {
@@ -173,6 +174,13 @@
       "webhook_id": "1581326477578997911",
       "tag": "v0.3.64",
       "fingerprint": "e8993ed3c6d071d99ae66abbb69c1c89ab5692cedd33af56884405cdf2156bee"
+    },
+    "497467077": {
+      "message_id": "1586115876468555899",
+      "channel_id": "1581085784428257391",
+      "webhook_id": "1581326477578997911",
+      "tag": "avatars-3",
+      "fingerprint": "07f27163378f66dca80ccfcdb66dc7de6fd6027937d6e6086e884fe3b5d527ad"
     }
   }
 }
